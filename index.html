@@ -1,0 +1,1294 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>YOUR PLACE — Installazione Audiovisiva 3D</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Typography: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+
+  <!-- Three.js via ES Modules / importmap (cdn.jsdelivr.net) -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    :root { color-scheme: dark; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background-color: #050507;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased; user-select: none; touch-action: none;
+    }
+    .font-mono-tech { font-family: 'JetBrains Mono', monospace; }
+    #canvas-container { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; cursor: grab; }
+    #canvas-container.dragging { cursor: grabbing; }
+    canvas { display: block; width: 100%; height: 100%; outline: none; }
+
+    .glass-panel {
+      background: rgba(9, 10, 14, 0.74);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.58);
+    }
+    .glass-btn {
+      background: rgba(16, 17, 23, 0.78);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .glass-btn:hover { background: rgba(34, 36, 46, 0.92); border-color: rgba(255, 255, 255, 0.28); }
+    .glass-btn.active { background: rgba(248, 250, 252, 0.96); color: #07080c; border-color: #ffffff; }
+
+    @keyframes recPulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.25; transform: scale(0.82); } }
+    .rec-dot { animation: recPulse 1.05s infinite ease-in-out; }
+
+    .vignette-overlay {
+      pointer-events: none;
+      background: radial-gradient(circle at center, transparent 60%, rgba(0, 0, 0, 0.44) 100%);
+    }
+
+    #joystick-zone {
+      position: relative; width: 108px; height: 108px; border-radius: 999px;
+      background: rgba(10, 11, 16, 0.62); border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); touch-action: none;
+    }
+    #joystick-ring { position: absolute; inset: 14px; border-radius: 999px; border: 1px dashed rgba(255, 255, 255, 0.14); pointer-events: none; }
+    #joystick-knob {
+      position: absolute; left: 50%; top: 50%; width: 40px; height: 40px;
+      margin-left: -20px; margin-top: -20px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.88); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+      pointer-events: none; transition: transform 0.04s linear;
+    }
+
+    .custom-scroll::-webkit-scrollbar { width: 5px; }
+    .custom-scroll::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.04); }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.22); border-radius: 999px; }
+
+    #tent-menu {
+      transition: max-height 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+      max-height: 72vh; overflow-y: auto; overflow-x: hidden;
+    }
+    #tent-menu.collapsed { max-height: 0px; opacity: 0; pointer-events: none; }
+  </style>
+</head>
+<body class="text-neutral-100 selection:bg-red-500/40 selection:text-white">
+
+  <div id="canvas-container"></div>
+  <div class="fixed inset-0 z-10 vignette-overlay"></div>
+
+  <!-- ==================== UNIFIED TENT MENU ==================== -->
+  <header class="fixed top-3 left-3 z-30 pointer-events-none flex flex-col items-start gap-2 max-w-[calc(100vw-1.5rem)]">
+    <div class="glass-panel rounded-2xl px-3.5 py-2.5 pointer-events-auto flex items-center gap-3 flex-wrap">
+      <div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 class="text-sm sm:text-base font-semibold tracking-tight text-white">YOUR PLACE</h1>
+          <span class="text-neutral-600 font-light">|</span>
+          <span class="font-mono-tech text-[10px] uppercase tracking-[0.2em] text-neutral-400">6×6×6 m</span>
+        </div>
+        <div id="state-banner" class="mt-1 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[10px] font-mono-tech uppercase tracking-wider bg-red-500/15 text-red-300 border border-red-500/35 transition-colors duration-200">
+          <span id="state-dot" class="w-1.5 h-1.5 rounded-full bg-red-500 rec-dot shrink-0"></span>
+          <span id="state-label">STATO: CAOS / NOISE — PORTA APERTA</span>
+        </div>
+      </div>
+      <button id="btn-toggle-menu" class="glass-btn rounded-xl px-2.5 py-2 text-xs font-medium flex items-center gap-1.5 text-neutral-200 shrink-0" title="Mostra/nascondi menu completo">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" /></svg>
+        <span class="hidden sm:inline">Menu</span>
+      </button>
+    </div>
+
+    <div id="tent-menu" class="glass-panel rounded-2xl p-2 pointer-events-auto flex flex-col gap-1.5 w-[260px] sm:w-[300px]">
+      <div class="px-2 pt-1 pb-0.5 font-mono-tech text-[9px] uppercase tracking-widest text-neutral-500">Modalità</div>
+      <div class="flex flex-col gap-1">
+        <button id="btn-mode-room" class="glass-btn active rounded-xl px-3 py-2 text-xs font-medium flex items-center gap-2 justify-start" title="Esplorazione libera in prima persona dall'ingresso d'angolo">
+          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+          <span class="whitespace-nowrap">Prima Persona (Stanza)</span>
+        </button>
+        <button id="btn-mode-cubicle" class="glass-btn rounded-xl px-3 py-2 text-xs font-medium text-neutral-200 flex items-center gap-2 justify-start" title="Entra nel cubicolo centrale con porta chiusa">
+          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" /></svg>
+          <span class="whitespace-nowrap">Prima Persona (Cubicolo)</span>
+        </button>
+        <button id="btn-mode-orbit" class="glass-btn rounded-xl px-3 py-2 text-xs font-medium text-neutral-200 flex items-center gap-2 justify-start" title="Plastico 3D orbitabile con sezionamento pareti">
+          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z" /></svg>
+          <span class="whitespace-nowrap">Plastico 3D</span>
+        </button>
+      </div>
+
+      <div class="px-2 pt-1.5 pb-0.5 font-mono-tech text-[9px] uppercase tracking-widest text-neutral-500">Interazione</div>
+      <div class="flex flex-col gap-1">
+        <button id="btn-audio" class="glass-btn rounded-xl px-3 py-2 text-xs font-medium flex items-center gap-2 justify-start text-neutral-200" title="Attiva/disattiva audio surround procedurale">
+          <svg id="icon-audio-off" class="w-3.5 h-3.5 text-neutral-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" /><path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" /></svg>
+          <svg id="icon-audio-on" class="w-3.5 h-3.5 text-emerald-400 shrink-0 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" /></svg>
+          <span id="label-audio">Audio OFF</span>
+        </button>
+        <button id="btn-door" class="glass-btn rounded-xl px-3 py-2 text-xs font-medium flex items-center gap-2 justify-start text-neutral-100 border-red-500/35 hover:border-red-400/65" title="Apri/chiudi la porta del cubicolo (Tasto E)">
+          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z" /></svg>
+          <span id="label-door">Chiudi Cubicolo</span>
+          <kbd class="hidden md:inline font-mono-tech text-[10px] px-1 py-0.2 rounded bg-white/10 text-neutral-300">E</kbd>
+        </button>
+        <button id="btn-schema" class="glass-btn rounded-xl px-3 py-2 text-xs font-medium flex items-center gap-2 justify-start text-neutral-200" title="Legenda colori diagnostica">
+          <span class="w-2.5 h-2.5 rounded-full bg-gradient-to-tr from-blue-500 via-orange-400 to-green-400 shrink-0"></span>
+          <span>Schema Colori</span>
+        </button>
+        <button id="btn-concept" class="glass-btn rounded-xl px-3 py-2 text-xs font-medium flex items-center gap-2 justify-start text-neutral-200" title="Testo critico sull'installazione">
+          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+          <span>Concept</span>
+        </button>
+      </div>
+
+      <div class="px-2 pt-1.5 pb-0.5 font-mono-tech text-[9px] uppercase tracking-widest text-neutral-500">VR</div>
+      <div class="flex flex-col gap-1 pb-1">
+        <button id="btn-enter-vr" class="glass-btn rounded-xl px-3 py-2 text-xs font-medium flex items-center gap-2 justify-start text-sky-200 border-sky-400/40 hover:border-sky-300" title="Entra in modalità VR immersiva (Meta Quest)">
+          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
+          <span>Entra in VR</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== SCHEMA COLORI LEGEND ==================== -->
+  <aside id="schema-legend" class="fixed left-3 sm:left-4 top-24 z-20 glass-panel rounded-2xl p-3.5 w-60 hidden transition-all duration-200 pointer-events-auto">
+    <div class="flex items-center justify-between mb-2.5 pb-1.5 border-b border-white/10">
+      <span class="font-mono-tech text-[10px] uppercase tracking-widest text-neutral-200 font-semibold">Schema Colori</span>
+      <span class="font-mono-tech text-[9px] text-sky-300">DIAGNOSTICA</span>
+    </div>
+    <ul class="space-y-2 text-xs">
+      <li class="flex items-center gap-2.5"><span class="w-3 h-3 rounded-sm shrink-0" style="background:#5B7CFA; box-shadow:0 0 8px #5B7CFA88;"></span><span class="text-neutral-200"><strong class="text-white font-medium">Blu:</strong> Schermi (4 muri + soffitto)</span></li>
+      <li class="flex items-center gap-2.5"><span class="w-3 h-3 rounded-sm shrink-0" style="background:#FF9F2E; box-shadow:0 0 8px #FF9F2E88;"></span><span class="text-neutral-200"><strong class="text-white font-medium">Arancione:</strong> 4 Telecamere interne</span></li>
+      <li class="flex items-center gap-2.5"><span class="w-3 h-3 rounded-sm shrink-0" style="background:#A3AAB8;"></span><span class="text-neutral-200"><strong class="text-white font-medium">Grigio:</strong> Cubicolo centrale</span></li>
+      <li class="flex items-center gap-2.5"><span class="w-3 h-3 rounded-sm shrink-0" style="background:#6EE787; box-shadow:0 0 8px #6EE78788;"></span><span class="text-neutral-200"><strong class="text-white font-medium">Verde:</strong> 4 Impianti audio surround</span></li>
+      <li class="flex items-center gap-2.5"><span class="w-3 h-3 rounded-sm shrink-0" style="background:#FF3B4E; box-shadow:0 0 8px #FF3B4E88;"></span><span class="text-neutral-200"><strong class="text-white font-medium">Rosso:</strong> Freccia neon "YOUR PLACE"</span></li>
+      <li class="flex items-center gap-2.5"><span class="w-3 h-3 rounded-sm shrink-0" style="background:#C084FC; box-shadow:0 0 8px #C084FC88;"></span><span class="text-neutral-200"><strong class="text-white font-medium">Viola:</strong> Ingresso d'angolo</span></li>
+    </ul>
+  </aside>
+
+  <!-- ==================== SURVEILLANCE REC PILL ==================== -->
+  <div id="cctv-pill" class="fixed right-3 sm:right-4 top-24 z-20 pointer-events-none hidden">
+    <div class="glass-panel rounded-xl px-3 py-2 border-red-500/40 flex items-center gap-2.5">
+      <span class="w-2 h-2 rounded-full bg-red-500 rec-dot"></span>
+      <div class="font-mono-tech text-[10px] leading-tight">
+        <div class="text-red-400 font-semibold tracking-wider">● REC — 4 CAMERE ATTIVE</div>
+        <div class="text-neutral-400">TRACCIAMENTO OSPITE CONTINUO</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== AUDIO PROMPT TOAST ==================== -->
+  <div id="audio-toast" class="fixed bottom-24 sm:bottom-20 left-1/2 -translate-x-1/2 z-20 pointer-events-auto transition-opacity duration-500">
+    <button id="btn-toast-audio" class="glass-panel rounded-full px-4 py-2 text-xs text-neutral-100 border-red-500/40 hover:border-red-400 flex items-center gap-2 shadow-lg whitespace-nowrap">
+      <span class="w-2 h-2 rounded-full bg-red-500 rec-dot"></span>
+      <span>Attiva Audio Surround (Noise / Silenzio)</span>
+    </button>
+  </div>
+
+  <!-- ==================== BOTTOM HUD ==================== -->
+  <footer class="fixed bottom-0 left-0 right-0 z-20 p-3 sm:p-4 pointer-events-none flex items-end justify-between gap-3">
+    <div id="joystick-wrapper" class="pointer-events-auto lg:hidden flex flex-col items-center gap-1">
+      <div id="joystick-zone" aria-label="Joystick movimento">
+        <div id="joystick-ring"></div>
+        <div id="joystick-knob"></div>
+      </div>
+      <span class="font-mono-tech text-[9px] uppercase tracking-widest text-neutral-400">Muovi</span>
+    </div>
+
+    <div class="mx-auto flex flex-col items-center gap-2 pointer-events-none max-w-2xl">
+      <div id="cubicle-quicklook" class="hidden pointer-events-auto glass-panel rounded-2xl p-1.5 flex flex-wrap items-center justify-center gap-1.5">
+        <button id="btn-look-sky" class="glass-btn rounded-xl px-3.5 py-2 text-xs font-medium text-sky-200 border-sky-400/35 hover:border-sky-300 flex items-center gap-1.5"><span>Guarda il Cielo ↑</span></button>
+        <button id="btn-look-cams" class="glass-btn rounded-xl px-3.5 py-2 text-xs font-medium text-orange-200 border-orange-400/35 hover:border-orange-300 flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
+          <span id="label-look-cams">Guarda le Camere</span>
+        </button>
+        <button id="btn-look-door" class="glass-btn rounded-xl px-3 py-2 text-xs font-medium text-neutral-200 flex items-center gap-1.5" title="Rivolgi lo sguardo verso la porta del cubicolo"><span>Porta</span></button>
+      </div>
+
+      <div id="fp-hint" class="glass-panel rounded-2xl px-4 py-2 pointer-events-auto text-center">
+        <p id="fp-hint-text" class="text-[11px] sm:text-xs text-neutral-200 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
+          <span class="hidden sm:inline"><kbd class="font-mono-tech px-1.5 py-0.5 rounded bg-white/10 text-[10px]">WASD</kbd> / Frecce: Cammina</span>
+          <span class="hidden sm:inline text-neutral-600">•</span>
+          <span>Trascina: Visuale 360°</span>
+          <span class="text-neutral-600">•</span>
+          <span><kbd class="font-mono-tech px-1.5 py-0.5 rounded bg-white/10 text-[10px]">E</kbd>: Porta</span>
+        </p>
+      </div>
+
+      <div id="orbit-hint" class="hidden glass-panel rounded-2xl px-4 py-2 pointer-events-auto text-center">
+        <p class="text-[11px] sm:text-xs text-neutral-200 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
+          <span><strong class="text-white font-medium">Plastico 3D:</strong> Trascina per orbitare</span>
+          <span class="text-neutral-600">•</span>
+          <span>Scroll / Pinch per zoomare</span>
+          <span class="text-neutral-600">•</span>
+          <span class="text-neutral-400">Pareti anteriori sezionate</span>
+        </p>
+      </div>
+    </div>
+    <div class="w-0 lg:w-0 shrink-0"></div>
+  </footer>
+
+  <!-- ==================== CURATORIAL CONCEPT MODAL ==================== -->
+  <div id="concept-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-black/75 backdrop-blur-md">
+    <div class="glass-panel rounded-3xl max-w-xl w-full max-h-[85vh] flex flex-col overflow-hidden border border-white/15">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-white/10">
+        <div>
+          <span class="font-mono-tech text-[10px] uppercase tracking-[0.25em] text-red-400">Manifesto Curatoriale</span>
+          <h2 class="text-lg font-semibold text-white mt-0.5">YOUR PLACE — Critica della Libertà Apparente</h2>
+        </div>
+        <button id="btn-close-concept" class="glass-btn rounded-xl w-9 h-9 flex items-center justify-center text-neutral-300 hover:text-white" aria-label="Chiudi">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <div class="p-6 overflow-y-auto custom-scroll space-y-4 text-sm text-neutral-300 leading-relaxed">
+        <p class="text-white font-medium">L'installazione nasce dal punto di vista di un ipotetico collettivo di artisti radicalmente contrario alla libera espressione digitale e alla promessa di emancipazione offerta dagli smartphone e dalle nuove tecnologie.</p>
+        <p>All'ingresso dello spazio espositivo (<span class="font-mono-tech text-neutral-100">6×6×6 m</span>), il visitatore è immediatamente investito da un sovraccarico sensoriale insostenibile: quattro immensi schermi perimetrali e un quinto schermo sull'intero soffitto trasmettono un costante statico bianco e nero squarciato da glitch aggressivi, mentre quattro diffusori surround agli angoli saturano l'ambiente di rumore estremo.</p>
+        <p>Una freccia al neon rosso sul pavimento con la scritta imperativa <span class="text-red-400 font-semibold font-mono-tech">"YOUR PLACE"</span> conduce dall'ingresso d'angolo verso l'unico rifugio possibile: uno stretto cubicolo grigio al centro della sala.</p>
+        <p>Una volta entrato e richiusa la porta alle proprie spalle, il rumore video e audio si interrompe di colpo: subentrano il <strong class="text-white">silenzio assoluto</strong> e, attraverso il foro quadrato sul tetto del cubicolo, l'immagine di un <strong class="text-sky-300">cielo azzurro limpido, completamente piatto e privo di sfumature</strong>.</p>
+        <p class="border-l-2 border-red-500/75 pl-3.5 text-neutral-200 italic">Ma la quiete del rifugio è un inganno: quattro telecamere fissano costantemente l'ospite dall'interno del cubicolo. L'opera riflette così sul paradosso tecnologico contemporaneo: la libertà promessa dai dispositivi digitali è soltanto apparente, mentre il loro impiego come infrastruttura di controllo è indiscutibile.</p>
+        <div class="pt-3 border-t border-white/10 grid grid-cols-2 gap-3 text-xs font-mono-tech">
+          <div class="bg-white/5 rounded-xl p-3"><div class="text-neutral-500 text-[10px] uppercase">Stanza Espositiva</div><div class="text-neutral-100 mt-0.5">6.0 × 6.0 × 6.0 m</div></div>
+          <div class="bg-white/5 rounded-xl p-3"><div class="text-neutral-500 text-[10px] uppercase">Cubicolo & Foro Tetto</div><div class="text-neutral-100 mt-0.5">1.6×1.6×3.1 m (Foro 1.05m)</div></div>
+          <div class="bg-white/5 rounded-xl p-3"><div class="text-neutral-500 text-[10px] uppercase">Impianto Video</div><div class="text-neutral-100 mt-0.5">4 Pareti + 1 Soffitto LED</div></div>
+          <div class="bg-white/5 rounded-xl p-3"><div class="text-neutral-500 text-[10px] uppercase">Sorveglianza & Audio</div><div class="text-neutral-100 mt-0.5">4 CCTV + 4 Surround</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN 3D INSTALLATION SCRIPT ==================== -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { VRButton } from 'three/addons/webxr/VRButton.js';
+    import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
+
+    // --------------------------------------------------------------------------
+    // 1. MOBILE DETECTION
+    // --------------------------------------------------------------------------
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    const isLowEnd = navigator.hardwareConcurrency <= 4 || (navigator.deviceMemory && navigator.deviceMemory < 4);
+    const isQuest = /OculusBrowser|Quest/i.test(navigator.userAgent);
+
+    // --------------------------------------------------------------------------
+    // 2. COSTANTI ARCHITETTONICHE & STATO APPLICAZIONE
+    // --------------------------------------------------------------------------
+    const ROOM_HALF = 3.0;
+    const ROOM_H = 6.0;
+    const CUB_HALF = 0.80;
+    const CUB_H = 3.10;
+    const CUB_THICK = 0.08;
+    const DOOR_H = 2.22;
+    const DOOR_SPAN = 0.64;
+    const HOLE_SIZE = 1.05;
+    const EYE_HEIGHT = 1.65;
+
+    const AppState = {
+      mode: 'room',
+      doorClosed: false,
+      doorAnim: 0.0,
+      schemaMode: false,
+      audioEnabled: false,
+      fpYaw: Math.PI * 0.25,
+      fpPitch: -0.05,
+      lookTween: null,
+      camCycleIndex: 0,
+      keys: { forward: false, backward: false, left: false, right: false },
+      joyVec: { x: 0, y: 0 },
+      clock: new THREE.Clock(),
+      elapsed: 0,
+      xrSession: null,
+      vrControllers: [],
+      vrGrips: [],
+      vrLocomotion: { x: 0, y: 0 },
+      vrInitialized: false,
+      vrGuideSprite: null,
+      vrButtonsPrev: {}
+    };
+
+    // --------------------------------------------------------------------------
+    // 3. MOTORE AUDIO PROCEDURALE
+    // --------------------------------------------------------------------------
+    class InstallationAudioEngine {
+      constructor() {
+        this.ctx = null; this.masterGain = null; this.isInitialized = false;
+        this.isMutedByDoor = false; this.enabled = false; this.glitchTimer = null;
+      }
+      init() {
+        if (this.isInitialized) return;
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+          this.masterGain = this.ctx.createGain();
+          this.masterGain.gain.value = 0.0;
+          const compressor = this.ctx.createDynamicsCompressor();
+          compressor.threshold.value = -10; compressor.knee.value = 6; compressor.ratio.value = 12;
+          compressor.attack.value = 0.002; compressor.release.value = 0.08;
+          this.masterGain.connect(compressor); compressor.connect(this.ctx.destination);
+
+          const bufferSize = this.ctx.sampleRate * 2;
+          const noiseBuffer = this.ctx.createBuffer(2, bufferSize, this.ctx.sampleRate);
+          for (let ch = 0; ch < 2; ch++) {
+            const data = noiseBuffer.getChannelData(ch);
+            let b0 = 0, b1 = 0, b2 = 0;
+            for (let i = 0; i < bufferSize; i++) {
+              const white = Math.random() * 2 - 1;
+              b0 = 0.997 * b0 + white * 0.029; b1 = 0.985 * b1 + white * 0.032; b2 = 0.950 * b2 + white * 0.048;
+              data[i] = Math.max(-1, Math.min(1, white * 0.66 + (b0 + b1 + b2) * 0.45));
+            }
+          }
+          const noiseSrc = this.ctx.createBufferSource(); noiseSrc.buffer = noiseBuffer; noiseSrc.loop = true;
+          const bandpass = this.ctx.createBiquadFilter(); bandpass.type = 'bandpass'; bandpass.frequency.value = 2300; bandpass.Q.value = 0.55;
+          const noiseGain = this.ctx.createGain(); noiseGain.gain.value = 0.40;
+          noiseSrc.connect(bandpass); bandpass.connect(noiseGain); noiseGain.connect(this.masterGain); noiseSrc.start();
+
+          const osc1 = this.ctx.createOscillator(); const osc2 = this.ctx.createOscillator();
+          osc1.type = 'sawtooth'; osc2.type = 'triangle'; osc1.frequency.value = 50.5; osc2.frequency.value = 53.4;
+          const lowpass = this.ctx.createBiquadFilter(); lowpass.type = 'lowpass'; lowpass.frequency.value = 145;
+          const droneGain = this.ctx.createGain(); droneGain.gain.value = 0.28;
+          osc1.connect(lowpass); osc2.connect(lowpass); lowpass.connect(droneGain); droneGain.connect(this.masterGain);
+          osc1.start(); osc2.start();
+          this.isInitialized = true; this._scheduleGlitchBurst();
+        } catch (err) { console.warn('Web Audio API non disponibile:', err); }
+      }
+      _scheduleGlitchBurst() {
+        const delay = 60 + Math.random() * 200;
+        this.glitchTimer = setTimeout(() => {
+          if (this.enabled && !this.isMutedByDoor && this.ctx && this.ctx.state === 'running') this._triggerGlitch();
+          this._scheduleGlitchBurst();
+        }, delay);
+      }
+      _triggerGlitch() {
+        try {
+          const now = this.ctx.currentTime; const dur = 0.018 + Math.random() * 0.085;
+          const osc = this.ctx.createOscillator(); const mod = this.ctx.createOscillator();
+          const modGain = this.ctx.createGain(); const burstGain = this.ctx.createGain();
+          osc.type = Math.random() > 0.4 ? 'square' : 'sawtooth';
+          const baseFreq = 110 + Math.pow(Math.random(), 2) * 3400;
+          osc.frequency.setValueAtTime(baseFreq, now);
+          osc.frequency.exponentialRampToValueAtTime(Math.max(40, baseFreq * (0.3 + Math.random() * 2.1)), now + dur);
+          mod.type = 'square'; mod.frequency.value = 45 + Math.random() * 640; modGain.gain.value = 280 + Math.random() * 1350;
+          mod.connect(modGain); modGain.connect(osc.frequency);
+          const peak = 0.12 + Math.random() * 0.24;
+          burstGain.gain.setValueAtTime(peak, now);
+          burstGain.gain.setValueAtTime(peak * (Math.random() > 0.5 ? 0.12 : 1.0), now + dur * 0.5);
+          burstGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+          if (typeof this.ctx.createStereoPanner === 'function') {
+            const panner = this.ctx.createStereoPanner(); panner.pan.value = (Math.random() * 2 - 1) * 0.92;
+            osc.connect(burstGain); burstGain.connect(panner); panner.connect(this.masterGain);
+          } else { osc.connect(burstGain); burstGain.connect(this.masterGain); }
+          osc.start(now); mod.start(now); osc.stop(now + dur + 0.01); mod.stop(now + dur + 0.01);
+        } catch (_) {}
+      }
+      setEnabled(flag) {
+        this.enabled = flag;
+        if (flag) { this.init(); if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); }
+        this._syncGain();
+      }
+      setDoorClosed(closed) { this.isMutedByDoor = closed; this._syncGain(); }
+      _syncGain() {
+        if (!this.isInitialized || !this.masterGain || !this.ctx) return;
+        const now = this.ctx.currentTime; this.masterGain.gain.cancelScheduledValues(now);
+        if (!this.enabled || this.isMutedByDoor) this.masterGain.gain.setValueAtTime(0.0, now);
+        else this.masterGain.gain.setTargetAtTime(0.30, now, 0.02);
+      }
+    }
+    const audioEngine = new InstallationAudioEngine();
+
+    // --------------------------------------------------------------------------
+    // 4. TEXTURE PROCEDURALI
+    // --------------------------------------------------------------------------
+    const screenCanvas = document.createElement('canvas');
+    screenCanvas.width = isMobile ? 128 : 256;
+    screenCanvas.height = isMobile ? 128 : 256;
+    const screenCtx = screenCanvas.getContext('2d', { willReadFrequently: false });
+    const screenImgData = screenCtx.createImageData(screenCanvas.width, screenCanvas.height);
+    const screenU32 = new Uint32Array(screenImgData.data.buffer);
+    const screenTexture = new THREE.CanvasTexture(screenCanvas);
+    screenTexture.colorSpace = THREE.SRGBColorSpace;
+    screenTexture.minFilter = THREE.LinearFilter; screenTexture.magFilter = THREE.NearestFilter;
+    screenTexture.wrapS = THREE.RepeatWrapping; screenTexture.wrapT = THREE.RepeatWrapping;
+
+    let skyPainted = false;
+    let glitchFlicker = 1.0;
+    let lastScreenUpdate = 0;
+
+    function updateScreenCanvas(isDoorClosed, time) {
+      const interval = isMobile || isLowEnd ? 0.05 : 0.016;
+      if (time - lastScreenUpdate < interval) return;
+      lastScreenUpdate = time;
+
+      if (isDoorClosed) {
+        if (!skyPainted) {
+          screenCtx.fillStyle = '#4FC3F7';
+          screenCtx.fillRect(0, 0, screenCanvas.width, screenCanvas.height);
+          screenTexture.needsUpdate = true; skyPainted = true;
+        }
+        glitchFlicker = 0.0; return;
+      }
+
+      skyPainted = false;
+      const len = screenU32.length;
+      const isFlash = Math.random() < 0.055; const isDrop = Math.random() < 0.038;
+
+      if (isFlash) { screenU32.fill(0xFFFFFFFF); glitchFlicker = 1.85; }
+      else if (isDrop) { screenU32.fill(0xFF0A0A0A); glitchFlicker = 0.16; }
+      else {
+        for (let i = 0; i < len; i++) {
+          const r = Math.random();
+          const v = r > 0.56 ? 245 : (r < 0.42 ? 12 : ((r * 255) | 0));
+          screenU32[i] = (0xFF << 24) | (v << 16) | (v << 8) | v;
+        }
+        glitchFlicker = 0.65 + Math.random() * 0.78;
+      }
+      screenCtx.putImageData(screenImgData, 0, 0);
+
+      const bands = 6 + Math.floor(Math.random() * 8);
+      for (let g = 0; g < bands; g++) {
+        const y = Math.floor(Math.random() * screenCanvas.height);
+        const h = 2 + Math.floor(Math.random() * (screenCanvas.height * 0.09));
+        const pick = Math.random();
+        if (pick < 0.44) { screenCtx.fillStyle = '#000000'; screenCtx.fillRect(0, y, screenCanvas.width, h); }
+        else if (pick < 0.78) { screenCtx.fillStyle = '#ffffff'; screenCtx.fillRect(Math.floor(Math.random() * 50), y, 150 + Math.random() * 106, Math.max(1, h * 0.55)); }
+        else { const x = Math.floor(Math.random() * 185); const w = 28 + Math.floor(Math.random() * 90); screenCtx.fillStyle = Math.random() > 0.5 ? '#efefef' : '#0f0f0f'; screenCtx.fillRect(x, y, w, h); }
+      }
+      const rollY = (time * 185) % screenCanvas.height;
+      screenCtx.fillStyle = 'rgba(0, 0, 0, 0.54)'; screenCtx.fillRect(0, rollY, screenCanvas.width, 14);
+      screenCtx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+      for (let y = 0; y < screenCanvas.height; y += 4) screenCtx.fillRect(0, y, screenCanvas.width, 1);
+      screenTexture.needsUpdate = true;
+    }
+
+    function createConcreteTexture(baseHex, variance = 15, repeatX = 3, repeatY = 3) {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d'); ctx.fillStyle = baseHex; ctx.fillRect(0, 0, 256, 256);
+      const img = ctx.getImageData(0, 0, 256, 256); const d = img.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const n = (Math.random() - 0.5) * variance;
+        d[i] = Math.max(0, Math.min(255, d[i] + n)); d[i+1] = Math.max(0, Math.min(255, d[i+1] + n)); d[i+2] = Math.max(0, Math.min(255, d[i+2] + n));
+      }
+      ctx.putImageData(img, 0, 0);
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.16)'; ctx.lineWidth = 1;
+      ctx.strokeRect(0, 0, 128, 128); ctx.strokeRect(128, 128, 128, 128);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repeatX, repeatY); tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createNeonTextTexture() {
+      const c = document.createElement('canvas'); c.width = 1024; c.height = 256;
+      const ctx = c.getContext('2d'); ctx.clearRect(0, 0, 1024, 256);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '700 124px "JetBrains Mono", monospace';
+      ctx.shadowColor = '#ff0e22'; ctx.shadowBlur = 46; ctx.fillStyle = '#ff1c2e'; ctx.fillText('YOUR PLACE', 512, 128);
+      ctx.shadowColor = '#ff3647'; ctx.shadowBlur = 22; ctx.lineWidth = 5; ctx.strokeStyle = '#ff5764'; ctx.strokeText('YOUR PLACE', 512, 128);
+      ctx.shadowBlur = 8; ctx.shadowColor = '#ff9ea6'; ctx.fillStyle = '#ffe9eb'; ctx.fillText('YOUR PLACE', 512, 128);
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; return tex;
+    }
+
+    /** Genera la texture del pannello guida VR */
+    function createVRGuideTexture() {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 384;
+      const ctx = c.getContext('2d');
+      // Sfondo vetro scuro
+      ctx.fillStyle = 'rgba(9, 10, 14, 0.88)';
+      ctx.fillRect(0, 0, 512, 384);
+      ctx.strokeStyle = 'rgba(86, 214, 167, 0.6)'; ctx.lineWidth = 3; ctx.strokeRect(4, 4, 504, 376);
+
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#56d6a7';
+      ctx.font = '700 24px "JetBrains Mono", monospace';
+      ctx.fillText('CONTROLLI VR', 256, 36);
+
+      const lines = [
+        ['Trigger', 'Apri / Chiudi Porta'],
+        ['Thumbstick', 'Muoviti nella Stanza'],
+        ['A / X', 'Cambia Modalità'],
+        ['B / Y', 'Mostra / Nascondi Guida'],
+        ['Grip', 'Afferra (non attivo)']
+      ];
+
+      ctx.font = '500 20px "Inter", sans-serif';
+      let y = 90;
+      for (const [key, action] of lines) {
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#a0e7c8';
+        ctx.font = '600 18px "JetBrains Mono", monospace';
+        ctx.fillText(key, 30, y);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#e0e0e0';
+        ctx.font = '400 18px "Inter", sans-serif';
+        ctx.fillText(action, 482, y);
+        y += 44;
+      }
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#888';
+      ctx.font = '400 16px "Inter", sans-serif';
+      ctx.fillText('Premi B/Y per nascondere questa guida', 256, 350);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // --------------------------------------------------------------------------
+    // 5. SCENA, CAMERA, RENDERER, ORBIT CONTROLS
+    // --------------------------------------------------------------------------
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x050508);
+
+    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.06, 80);
+
+    // XROrigin: gruppo che rappresenta il "giocatore". La camera è sua figlia.
+    // Le collisioni vengono applicate a questo gruppo, non alla camera.
+    const xrOrigin = new THREE.Group();
+    xrOrigin.position.set(2.58, 0, 2.58);
+    xrOrigin.add(camera);
+    scene.add(xrOrigin);
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: !isMobile && !isLowEnd,
+      powerPreference: 'high-performance',
+      precision: isMobile || isLowEnd ? 'mediump' : 'highp'
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile || isLowEnd ? 1.5 : 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.shadowMap.enabled = !isMobile && !isLowEnd;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    renderer.xr.enabled = true;
+    renderer.xr.setReferenceSpaceType('local-floor');
+
+    const orbitControls = new OrbitControls(camera, renderer.domElement);
+    orbitControls.enableDamping = true; orbitControls.dampingFactor = 0.06;
+    orbitControls.target.set(0, 2.55, 0);
+    orbitControls.minDistance = 2.8; orbitControls.maxDistance = 19.5;
+    orbitControls.maxPolarAngle = Math.PI * 0.49; orbitControls.enabled = false;
+
+    // --------------------------------------------------------------------------
+    // 6. MATERIALI
+    // --------------------------------------------------------------------------
+    const floorConcreteTex = createConcreteTexture('#17181d', 14, 3, 3);
+    const cubicleConcreteTex = createConcreteTexture('#707580', 12, 1.5, 2.2);
+
+    const matFloor = new THREE.MeshStandardMaterial({ map: floorConcreteTex, color: 0x25272f, roughness: 0.80, metalness: 0.10 });
+    const matRoomShell = new THREE.MeshStandardMaterial({ color: 0x0d0e13, roughness: 0.86, metalness: 0.14 });
+    const matScreenBase = new THREE.MeshStandardMaterial({
+      map: screenTexture, emissiveMap: screenTexture, emissive: new THREE.Color(0xffffff),
+      emissiveIntensity: 0.94, roughness: 0.34, metalness: 0.04, side: THREE.FrontSide, transparent: true, opacity: 1.0
+    });
+    const wallScreenMaterials = {};
+    ['posX', 'negX', 'posZ', 'negZ', 'ceiling'].forEach((id) => { wallScreenMaterials[id] = matScreenBase.clone(); });
+
+    const matCubicle = new THREE.MeshStandardMaterial({ map: cubicleConcreteTex, color: 0x808590, roughness: 0.88, metalness: 0.06, transparent: true, opacity: 1.0 });
+    const matCubicleDoor = new THREE.MeshStandardMaterial({ map: cubicleConcreteTex, color: 0x696e79, roughness: 0.84, metalness: 0.10, transparent: true, opacity: 1.0 });
+    const matSpeaker = new THREE.MeshStandardMaterial({ color: 0x16181f, emissive: new THREE.Color(0x000000), emissiveIntensity: 0.0, roughness: 0.50, metalness: 0.46 });
+    const matCameraBody = new THREE.MeshStandardMaterial({ color: 0x1c1f26, emissive: new THREE.Color(0x000000), emissiveIntensity: 0.0, roughness: 0.40, metalness: 0.55 });
+    const matCameraLens = new THREE.MeshStandardMaterial({ color: 0x040508, roughness: 0.06, metalness: 0.92 });
+    const matCameraLED = new THREE.MeshBasicMaterial({ color: 0xff1e2a });
+    const matEntrancePortal = new THREE.MeshStandardMaterial({
+      color: 0x261d34, emissive: new THREE.Color(0x3a1c5c), emissiveIntensity: 0.25,
+      roughness: 0.65, metalness: 0.20, transparent: true, opacity: 0.65, side: THREE.DoubleSide
+    });
+    const matNeonCore = new THREE.MeshBasicMaterial({ color: 0xffd2d6 });
+    const matNeonGlow = new THREE.MeshBasicMaterial({ color: 0xff182c, transparent: true, opacity: 0.80, blending: THREE.AdditiveBlending, depthWrite: false });
+
+    // --------------------------------------------------------------------------
+    // 7. ARCHITETTURA
+    // --------------------------------------------------------------------------
+    const installationGroup = new THREE.Group(); scene.add(installationGroup);
+
+    const floorMesh = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.16, 6.2), matFloor);
+    floorMesh.position.set(0, -0.08, 0); floorMesh.receiveShadow = true; installationGroup.add(floorMesh);
+
+    const cubeWire = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(6.04, 6.04, 6.04)),
+      new THREE.LineBasicMaterial({ color: 0x626878, transparent: true, opacity: 0.44 })
+    );
+    cubeWire.position.set(0, ROOM_H / 2, 0); installationGroup.add(cubeWire);
+
+    const ENTRANCE_CUT = 2.05; const ENTRANCE_H = 2.40;
+    const wallAssemblies = {
+      negX: { group: new THREE.Group(), normal: new THREE.Vector3(-1, 0, 0), center: new THREE.Vector3(-3, 3, 0), shellMats: [] },
+      negZ: { group: new THREE.Group(), normal: new THREE.Vector3(0, 0, -1), center: new THREE.Vector3(0, 3, -3), shellMats: [] },
+      posX: { group: new THREE.Group(), normal: new THREE.Vector3(1, 0, 0), center: new THREE.Vector3(3, 3, 0), shellMats: [] },
+      posZ: { group: new THREE.Group(), normal: new THREE.Vector3(0, 0, 1), center: new THREE.Vector3(0, 3, 3), shellMats: [] },
+      ceiling: { group: new THREE.Group(), normal: new THREE.Vector3(0, 1, 0), center: new THREE.Vector3(0, 6, 0), shellMats: [] }
+    };
+    Object.values(wallAssemblies).forEach((w) => installationGroup.add(w.group));
+    function makeShellMat() { const m = matRoomShell.clone(); m.transparent = true; m.opacity = 1.0; return m; }
+
+    { // -X
+      const sm = makeShellMat(); wallAssemblies.negX.shellMats.push(sm);
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(0.12, ROOM_H, ROOM_H), sm);
+      wall.position.set(-3.06, 3.0, 0); wallAssemblies.negX.group.add(wall);
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(5.72, 4.92), wallScreenMaterials.negX);
+      scr.position.set(-2.97, 3.04, 0); scr.rotation.y = Math.PI / 2; wallAssemblies.negX.group.add(scr);
+    }
+    { // -Z
+      const sm = makeShellMat(); wallAssemblies.negZ.shellMats.push(sm);
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(ROOM_H, ROOM_H, 0.12), sm);
+      wall.position.set(0, 3.0, -3.06); wallAssemblies.negZ.group.add(wall);
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(5.72, 4.92), wallScreenMaterials.negZ);
+      scr.position.set(0, 3.04, -2.97); scr.rotation.y = 0; wallAssemblies.negZ.group.add(scr);
+    }
+    { // +X
+      const sm = makeShellMat(); wallAssemblies.posX.shellMats.push(sm);
+      const solidLen = ROOM_HALF + ENTRANCE_CUT;
+      const mainWall = new THREE.Mesh(new THREE.BoxGeometry(0.12, ROOM_H, solidLen), sm);
+      mainWall.position.set(3.06, 3.0, -ROOM_HALF + solidLen / 2); wallAssemblies.posX.group.add(mainWall);
+      const openLen = ROOM_HALF - ENTRANCE_CUT; const lintelH = ROOM_H - ENTRANCE_H;
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(0.12, lintelH, openLen), sm);
+      lintel.position.set(3.06, ENTRANCE_H + lintelH / 2, ENTRANCE_CUT + openLen / 2); wallAssemblies.posX.group.add(lintel);
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(4.82, 4.92), wallScreenMaterials.posX);
+      scr.position.set(2.97, 3.04, -0.45); scr.rotation.y = -Math.PI / 2; wallAssemblies.posX.group.add(scr);
+    }
+    { // +Z
+      const sm = makeShellMat(); wallAssemblies.posZ.shellMats.push(sm);
+      const solidLen = ROOM_HALF + ENTRANCE_CUT;
+      const mainWall = new THREE.Mesh(new THREE.BoxGeometry(solidLen, ROOM_H, 0.12), sm);
+      mainWall.position.set(-ROOM_HALF + solidLen / 2, 3.0, 3.06); wallAssemblies.posZ.group.add(mainWall);
+      const openLen = ROOM_HALF - ENTRANCE_CUT; const lintelH = ROOM_H - ENTRANCE_H;
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(openLen, lintelH, 0.12), sm);
+      lintel.position.set(ENTRANCE_CUT + openLen / 2, ENTRANCE_H + lintelH / 2, 3.06); wallAssemblies.posZ.group.add(lintel);
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(4.82, 4.92), wallScreenMaterials.posZ);
+      scr.position.set(-0.45, 3.04, 2.97); scr.rotation.y = Math.PI; wallAssemblies.posZ.group.add(scr);
+    }
+    { // Ceiling
+      const sm = makeShellMat(); wallAssemblies.ceiling.shellMats.push(sm);
+      const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.12, 6.2), sm);
+      roofSlab.position.set(0, 6.06, 0); wallAssemblies.ceiling.group.add(roofSlab);
+      const ceilScr = new THREE.Mesh(new THREE.PlaneGeometry(5.84, 5.84), wallScreenMaterials.ceiling);
+      ceilScr.position.set(0, 5.95, 0); ceilScr.rotation.x = Math.PI / 2; wallAssemblies.ceiling.group.add(ceilScr);
+    }
+
+    // Ingresso
+    const entranceGroup = new THREE.Group(); installationGroup.add(entranceGroup);
+    const openSpan = ROOM_HALF - ENTRANCE_CUT;
+    const thresholdPad = new THREE.Mesh(new THREE.PlaneGeometry(openSpan, openSpan), matEntrancePortal);
+    thresholdPad.rotation.x = -Math.PI / 2; thresholdPad.position.set(ENTRANCE_CUT + openSpan / 2, 0.007, ENTRANCE_CUT + openSpan / 2); entranceGroup.add(thresholdPad);
+    const jambGeo = new THREE.BoxGeometry(0.08, ENTRANCE_H + 0.04, 0.08);
+    const jamb1 = new THREE.Mesh(jambGeo, matEntrancePortal); jamb1.position.set(ENTRANCE_CUT, ENTRANCE_H / 2, ROOM_HALF);
+    const jamb2 = new THREE.Mesh(jambGeo, matEntrancePortal); jamb2.position.set(ROOM_HALF, ENTRANCE_H / 2, ENTRANCE_CUT);
+    const header1 = new THREE.Mesh(new THREE.BoxGeometry(openSpan + 0.04, 0.08, 0.08), matEntrancePortal); header1.position.set(ENTRANCE_CUT + openSpan / 2, ENTRANCE_H, ROOM_HALF);
+    const header2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, openSpan + 0.04), matEntrancePortal); header2.position.set(ROOM_HALF, ENTRANCE_H, ENTRANCE_CUT + openSpan / 2);
+    entranceGroup.add(jamb1, jamb2, header1, header2);
+    const portalVeil1 = new THREE.Mesh(new THREE.PlaneGeometry(openSpan, ENTRANCE_H), matEntrancePortal);
+    portalVeil1.position.set(ENTRANCE_CUT + openSpan / 2, ENTRANCE_H / 2, ROOM_HALF - 0.02);
+    const portalVeil2 = new THREE.Mesh(new THREE.PlaneGeometry(openSpan, ENTRANCE_H), matEntrancePortal);
+    portalVeil2.position.set(ROOM_HALF - 0.02, ENTRANCE_H / 2, ENTRANCE_CUT + openSpan / 2); portalVeil2.rotation.y = Math.PI / 2;
+    portalVeil1.visible = false; portalVeil2.visible = false; entranceGroup.add(portalVeil1, portalVeil2);
+
+    // Diffusori
+    const speakersGroup = new THREE.Group(); installationGroup.add(speakersGroup);
+    const speakerGrillMat = new THREE.MeshStandardMaterial({ color: 0x0b0c10, roughness: 0.90, metalness: 0.30 });
+    [{ x: -2.80, z: -2.80, rotY: Math.PI * 0.25 }, { x: 2.80, z: -2.80, rotY: -Math.PI * 0.25 },
+     { x: -2.80, z: 2.80, rotY: Math.PI * 0.75 }, { x: 2.80, z: 2.80, rotY: -Math.PI * 0.75 }
+    ].forEach((sc) => {
+      const spk = new THREE.Group(); spk.position.set(sc.x, 5.42, sc.z); spk.rotation.y = sc.rotY;
+      const cabinet = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.84, 0.28), matSpeaker); spk.add(cabinet);
+      const grill = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.72, 0.03), speakerGrillMat); grill.position.set(0, 0, 0.14); spk.add(grill);
+      const powerLed = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), new THREE.MeshBasicMaterial({ color: 0x39ff88 })); powerLed.position.set(0, 0.37, 0.148); spk.add(powerLed);
+      speakersGroup.add(spk);
+    });
+
+    // Neon
+    const neonGroup = new THREE.Group(); neonGroup.position.set(1.92, 0.0, 1.92); neonGroup.rotation.y = Math.PI / 4; installationGroup.add(neonGroup);
+    function addNeonTube(x1, z1, x2, z2, y = 0.028) {
+      const path = new THREE.LineCurve3(new THREE.Vector3(x1, y, z1), new THREE.Vector3(x2, y, z2));
+      neonGroup.add(new THREE.Mesh(new THREE.TubeGeometry(path, 2, 0.014, 8, false), matNeonCore));
+      neonGroup.add(new THREE.Mesh(new THREE.TubeGeometry(path, 2, 0.044, 8, false), matNeonGlow));
+    }
+    const arrowPts = [[-0.26, 1.12], [0.26, 1.12], [0.26, -0.22], [0.54, -0.22], [0.00, -0.78], [-0.54, -0.22], [-0.26, -0.22], [-0.26, 1.12]];
+    for (let i = 0; i < arrowPts.length - 1; i++) addNeonTube(arrowPts[i][0], arrowPts[i][1], arrowPts[i + 1][0], arrowPts[i + 1][1]);
+    const arrowShape = new THREE.Shape(); arrowShape.moveTo(arrowPts[0][0], -arrowPts[0][1]);
+    for (let i = 1; i < arrowPts.length; i++) arrowShape.lineTo(arrowPts[i][0], -arrowPts[i][1]);
+    const arrowFillMat = new THREE.MeshBasicMaterial({ color: 0xff1c32, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false });
+    const arrowFill = new THREE.Mesh(new THREE.ShapeGeometry(arrowShape), arrowFillMat); arrowFill.rotation.x = -Math.PI / 2; arrowFill.position.y = 0.012; neonGroup.add(arrowFill);
+
+    const neonTextTex = createNeonTextTexture();
+    const neonTextMat = new THREE.MeshBasicMaterial({ map: neonTextTex, transparent: true, opacity: 0.98, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const neonFloorSign = new THREE.Mesh(new THREE.PlaneGeometry(1.48, 0.37), neonTextMat); neonFloorSign.rotation.x = -Math.PI / 2; neonFloorSign.position.set(0, 0.036, 0.36); neonGroup.add(neonFloorSign);
+    const neonHeaderSign = new THREE.Mesh(new THREE.PlaneGeometry(1.22, 0.31), neonTextMat); neonHeaderSign.position.set(0, 2.62, -0.82); neonGroup.add(neonHeaderSign);
+    const neonPointLight = new THREE.PointLight(0xff1e34, 4.4, 5.6, 1.5); neonPointLight.position.set(1.92, 0.60, 1.92); installationGroup.add(neonPointLight);
+
+    // Cubicolo
+    const cubicleGroup = new THREE.Group(); installationGroup.add(cubicleGroup);
+    const doorStart = CUB_HALF - DOOR_SPAN; const solidSideLen = CUB_HALF + doorStart;
+
+    const cubNegX = new THREE.Mesh(new THREE.BoxGeometry(CUB_THICK, CUB_H, CUB_HALF * 2), matCubicle); cubNegX.position.set(-CUB_HALF + CUB_THICK / 2, CUB_H / 2, 0); cubNegX.castShadow = true; cubNegX.receiveShadow = true; cubicleGroup.add(cubNegX);
+    const cubNegZ = new THREE.Mesh(new THREE.BoxGeometry(CUB_HALF * 2, CUB_H, CUB_THICK), matCubicle); cubNegZ.position.set(0, CUB_H / 2, -CUB_HALF + CUB_THICK / 2); cubNegZ.castShadow = true; cubNegZ.receiveShadow = true; cubicleGroup.add(cubNegZ);
+    const cubPosXSolid = new THREE.Mesh(new THREE.BoxGeometry(CUB_THICK, CUB_H, solidSideLen), matCubicle); cubPosXSolid.position.set(CUB_HALF - CUB_THICK / 2, CUB_H / 2, -CUB_HALF + solidSideLen / 2); cubPosXSolid.castShadow = true; cubPosXSolid.receiveShadow = true; cubicleGroup.add(cubPosXSolid);
+    const cubPosXLintel = new THREE.Mesh(new THREE.BoxGeometry(CUB_THICK, CUB_H - DOOR_H, DOOR_SPAN), matCubicle); cubPosXLintel.position.set(CUB_HALF - CUB_THICK / 2, DOOR_H + (CUB_H - DOOR_H) / 2, doorStart + DOOR_SPAN / 2); cubPosXLintel.castShadow = true; cubicleGroup.add(cubPosXLintel);
+    const cubPosZSolid = new THREE.Mesh(new THREE.BoxGeometry(solidSideLen, CUB_H, CUB_THICK), matCubicle); cubPosZSolid.position.set(-CUB_HALF + solidSideLen / 2, CUB_H / 2, CUB_HALF - CUB_THICK / 2); cubPosZSolid.castShadow = true; cubPosZSolid.receiveShadow = true; cubicleGroup.add(cubPosZSolid);
+    const cubPosZLintel = new THREE.Mesh(new THREE.BoxGeometry(DOOR_SPAN, CUB_H - DOOR_H, CUB_THICK), matCubicle); cubPosZLintel.position.set(doorStart + DOOR_SPAN / 2, DOOR_H + (CUB_H - DOOR_H) / 2, CUB_HALF - CUB_THICK / 2); cubPosZLintel.castShadow = true; cubicleGroup.add(cubPosZLintel);
+
+    const ROOF_THICK = 0.14; const ROOF_Y = CUB_H - ROOF_THICK / 2; const RIM_W = CUB_HALF - HOLE_SIZE / 2;
+    const roofN = new THREE.Mesh(new THREE.BoxGeometry(CUB_HALF * 2, ROOF_THICK, RIM_W), matCubicle); roofN.position.set(0, ROOF_Y, -CUB_HALF + RIM_W / 2);
+    const roofS = new THREE.Mesh(new THREE.BoxGeometry(CUB_HALF * 2, ROOF_THICK, RIM_W), matCubicle); roofS.position.set(0, ROOF_Y, CUB_HALF - RIM_W / 2);
+    const roofW = new THREE.Mesh(new THREE.BoxGeometry(RIM_W, ROOF_THICK, HOLE_SIZE), matCubicle); roofW.position.set(-CUB_HALF + RIM_W / 2, ROOF_Y, 0);
+    const roofE = new THREE.Mesh(new THREE.BoxGeometry(RIM_W, ROOF_THICK, HOLE_SIZE), matCubicle); roofE.position.set(CUB_HALF - RIM_W / 2, ROOF_Y, 0);
+    cubicleGroup.add(roofN, roofS, roofW, roofE);
+    const holeFrameWire = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(HOLE_SIZE, ROOF_THICK + 0.004, HOLE_SIZE)), new THREE.LineBasicMaterial({ color: 0x1a1d24, transparent: true, opacity: 0.75 }));
+    holeFrameWire.position.set(0, ROOF_Y, 0); cubicleGroup.add(holeFrameWire);
+    const cubFloor = new THREE.Mesh(new THREE.BoxGeometry(CUB_HALF * 2 - 0.08, 0.02, CUB_HALF * 2 - 0.08), new THREE.MeshStandardMaterial({ color: 0x3b3f48, roughness: 0.92 })); cubFloor.position.set(0, 0.01, 0); cubFloor.receiveShadow = true; cubicleGroup.add(cubFloor);
+    const cubWire = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(CUB_HALF * 2 + 0.005, CUB_H + 0.005, CUB_HALF * 2 + 0.005)), new THREE.LineBasicMaterial({ color: 0x1e2129, transparent: true, opacity: 0.55 })); cubWire.position.set(0, CUB_H / 2, 0); cubicleGroup.add(cubWire);
+
+    const handleMat = new THREE.MeshStandardMaterial({ color: 0x14161b, metalness: 0.72, roughness: 0.28 });
+    const doorPivotX = new THREE.Group(); doorPivotX.position.set(CUB_HALF - CUB_THICK / 2, 0, doorStart);
+    const doorLeafX = new THREE.Mesh(new THREE.BoxGeometry(0.056, DOOR_H, DOOR_SPAN), matCubicleDoor); doorLeafX.position.set(0, DOOR_H / 2, DOOR_SPAN / 2); doorLeafX.castShadow = true;
+    const handleX = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.25, 0.025), handleMat); handleX.position.set(0, 1.04, DOOR_SPAN - 0.09); doorPivotX.add(doorLeafX, handleX); cubicleGroup.add(doorPivotX);
+    const doorPivotZ = new THREE.Group(); doorPivotZ.position.set(doorStart, 0, CUB_HALF - CUB_THICK / 2);
+    const doorLeafZ = new THREE.Mesh(new THREE.BoxGeometry(DOOR_SPAN, DOOR_H, 0.056), matCubicleDoor); doorLeafZ.position.set(DOOR_SPAN / 2, DOOR_H / 2, 0); doorLeafZ.castShadow = true;
+    const handleZ = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.25, 0.095), handleMat); handleZ.position.set(DOOR_SPAN - 0.09, 1.04, 0); doorPivotZ.add(doorLeafZ, handleZ); cubicleGroup.add(doorPivotZ);
+
+    // CCTV
+    const cctvHeads = [];
+    const cctvConfigs = [{ id: 1, x: -0.60, y: 2.52, z: -0.60 }, { id: 2, x: 0.60, y: 2.52, z: -0.60 }, { id: 3, x: 0.60, y: 2.52, z: 0.60 }, { id: 4, x: -0.60, y: 2.52, z: 0.60 }];
+    cctvConfigs.forEach((cfg) => {
+      const mount = new THREE.Group(); mount.position.set(cfg.x, cfg.y, cfg.z);
+      const bracket = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.034, 0.16, 10), matCameraBody);
+      bracket.position.set(Math.sign(cfg.x) * 0.055, 0.055, Math.sign(cfg.z) * 0.055);
+      bracket.rotation.z = Math.sign(cfg.x) * 0.65; bracket.rotation.x = -Math.sign(cfg.z) * 0.65; mount.add(bracket);
+      const head = new THREE.Group();
+      head.add(new THREE.Mesh(new THREE.BoxGeometry(0.118, 0.10, 0.23), matCameraBody));
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.132, 0.018, 0.27), matCameraBody); visor.position.set(0, 0.055, 0.022); head.add(visor);
+      const lensRing = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.040, 0.042, 16), matCameraBody); lensRing.rotation.x = Math.PI / 2; lensRing.position.set(0, -0.004, 0.125); head.add(lensRing);
+      const glassLens = new THREE.Mesh(new THREE.CylinderGeometry(0.029, 0.029, 0.02, 16), matCameraLens); glassLens.rotation.x = Math.PI / 2; glassLens.position.set(0, -0.004, 0.140); head.add(glassLens);
+      const recLed = new THREE.Mesh(new THREE.SphereGeometry(0.013, 10, 10), matCameraLED); recLed.position.set(0.038, 0.028, 0.122); head.add(recLed);
+      head.lookAt(0, 1.55, 0); mount.add(head); cubicleGroup.add(mount);
+      cctvHeads.push({ head, pos: new THREE.Vector3(cfg.x, cfg.y, cfg.z) });
+    });
+
+    // --------------------------------------------------------------------------
+    // 8. ILLUMINAZIONE
+    // --------------------------------------------------------------------------
+    scene.add(new THREE.AmbientLight(0xd8dde8, 0.44));
+    const roomScreenLight = new THREE.PointLight(0xffffff, 8.5, 14, 1.3); roomScreenLight.position.set(0, 4.45, 0);
+    roomScreenLight.castShadow = !isMobile && !isLowEnd;
+    if (roomScreenLight.castShadow) roomScreenLight.shadow.mapSize.set(isLowEnd ? 256 : 512, isLowEnd ? 256 : 512);
+    scene.add(roomScreenLight);
+    const bounceLightA = new THREE.PointLight(0xe4e8f0, 3.0, 9.0, 1.6); bounceLightA.position.set(-2.1, 2.5, -2.1); scene.add(bounceLightA);
+    const bounceLightB = new THREE.PointLight(0xe4e8f0, 2.6, 9.0, 1.6); bounceLightB.position.set(2.0, 2.5, -2.0); scene.add(bounceLightB);
+    const cubicleShaftLight = new THREE.SpotLight(0xdbe8ff, 4.4, 6.0, Math.PI * 0.30, 0.50, 1.15); cubicleShaftLight.position.set(0, 4.5, 0); cubicleShaftLight.target.position.set(0, 0.3, 0); scene.add(cubicleShaftLight); scene.add(cubicleShaftLight.target);
+    const cubicleInteriorLight = new THREE.PointLight(0x9bd7ff, 1.15, 3.0, 1.4); cubicleInteriorLight.position.set(0, 2.15, 0); scene.add(cubicleInteriorLight);
+    const exteriorDirLight = new THREE.DirectionalLight(0xffffff, 0.72); exteriorDirLight.position.set(8, 12, 6); scene.add(exteriorDirLight);
+
+    // --------------------------------------------------------------------------
+    // 9. DOM
+    // --------------------------------------------------------------------------
+    const dom = {
+      stateBanner: document.getElementById('state-banner'), stateDot: document.getElementById('state-dot'), stateLabel: document.getElementById('state-label'),
+      tentMenu: document.getElementById('tent-menu'), btnToggleMenu: document.getElementById('btn-toggle-menu'),
+      btnModeRoom: document.getElementById('btn-mode-room'), btnModeCubicle: document.getElementById('btn-mode-cubicle'), btnModeOrbit: document.getElementById('btn-mode-orbit'),
+      btnAudio: document.getElementById('btn-audio'), iconAudioOff: document.getElementById('icon-audio-off'), iconAudioOn: document.getElementById('icon-audio-on'), labelAudio: document.getElementById('label-audio'),
+      btnDoor: document.getElementById('btn-door'), labelDoor: document.getElementById('label-door'),
+      btnSchema: document.getElementById('btn-schema'), schemaLegend: document.getElementById('schema-legend'),
+      cctvPill: document.getElementById('cctv-pill'), btnConcept: document.getElementById('btn-concept'), conceptModal: document.getElementById('concept-modal'), btnCloseConcept: document.getElementById('btn-close-concept'),
+      audioToast: document.getElementById('audio-toast'), btnToastAudio: document.getElementById('btn-toast-audio'),
+      cubicleQuicklook: document.getElementById('cubicle-quicklook'), btnLookSky: document.getElementById('btn-look-sky'), btnLookCams: document.getElementById('btn-look-cams'), labelLookCams: document.getElementById('label-look-cams'), btnLookDoor: document.getElementById('btn-look-door'),
+      fpHint: document.getElementById('fp-hint'), orbitHint: document.getElementById('orbit-hint'),
+      joystickWrapper: document.getElementById('joystick-wrapper'), joystickZone: document.getElementById('joystick-zone'), joystickKnob: document.getElementById('joystick-knob'),
+      btnEnterVR: document.getElementById('btn-enter-vr')
+    };
+
+    // --------------------------------------------------------------------------
+    // 10. LOGICA UI (identica alla versione precedente)
+    // --------------------------------------------------------------------------
+    dom.btnToggleMenu.addEventListener('click', () => dom.tentMenu.classList.toggle('collapsed'));
+
+    function isVisitorInsideCubicle() { return Math.abs(xrOrigin.position.x) < CUB_HALF && Math.abs(xrOrigin.position.z) < CUB_HALF; }
+
+    function setDoorClosed(closed) {
+      AppState.doorClosed = closed; audioEngine.setDoorClosed(closed);
+      if (closed && AppState.mode !== 'orbit') {
+        const inDoorZone = xrOrigin.position.x > 0.10 && xrOrigin.position.x < 1.02 && xrOrigin.position.z > 0.10 && xrOrigin.position.z < 1.02;
+        if (inDoorZone) {
+          if (xrOrigin.position.x + xrOrigin.position.z < 1.18) { xrOrigin.position.x = Math.min(xrOrigin.position.x, 0.42); xrOrigin.position.z = Math.min(xrOrigin.position.z, 0.42); }
+          else { xrOrigin.position.x = Math.max(xrOrigin.position.x, 1.08); xrOrigin.position.z = Math.max(xrOrigin.position.z, 1.08); }
+        }
+      }
+      if (closed) {
+        dom.stateBanner.className = 'mt-1 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[10px] font-mono-tech uppercase tracking-wider bg-sky-500/18 text-sky-200 border border-sky-400/45 transition-colors duration-200';
+        dom.stateDot.className = 'w-1.5 h-1.5 rounded-full bg-red-500 rec-dot shrink-0';
+        dom.stateLabel.textContent = 'STATO: SILENZIO / CIELO PIATTO — 4 CAMERE ATTIVE [● REC]';
+        dom.labelDoor.textContent = 'Apri Cubicolo';
+        dom.btnDoor.classList.add('border-sky-400/50', 'text-sky-200'); dom.btnDoor.classList.remove('border-red-500/35');
+        dom.cctvPill.classList.remove('hidden');
+      } else {
+        dom.stateBanner.className = 'mt-1 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[10px] font-mono-tech uppercase tracking-wider bg-red-500/15 text-red-300 border border-red-500/35 transition-colors duration-200';
+        dom.stateDot.className = 'w-1.5 h-1.5 rounded-full bg-red-500 rec-dot shrink-0';
+        dom.stateLabel.textContent = 'STATO: CAOS / NOISE — PORTA APERTA';
+        dom.labelDoor.textContent = 'Chiudi Cubicolo';
+        dom.btnDoor.classList.remove('border-sky-400/50', 'text-sky-200'); dom.btnDoor.classList.add('border-red-500/35');
+        dom.cctvPill.classList.add('hidden');
+      }
+      skyPainted = false; updateScreenCanvas(closed, AppState.elapsed); applyMaterialStyling();
+    }
+
+    function applyMaterialStyling() {
+      const schema = AppState.schemaMode; const closed = AppState.doorClosed;
+      Object.values(wallScreenMaterials).forEach((m) => {
+        if (schema) { m.map = null; m.emissiveMap = null; m.color.setHex(0x6c89ff); m.emissive.setHex(0x4b6bf5); m.emissiveIntensity = 0.56; }
+        else { m.map = screenTexture; m.emissiveMap = screenTexture; m.color.setHex(0xffffff); m.emissive.setHex(closed ? 0x4fc3f7 : 0xffffff); m.emissiveIntensity = closed ? 0.98 : 0.92; }
+        m.needsUpdate = true;
+      });
+      if (schema) { matSpeaker.color.setHex(0x6ee787); matSpeaker.emissive.setHex(0x28c76f); matSpeaker.emissiveIntensity = 0.72; }
+      else { matSpeaker.color.setHex(0x16181f); matSpeaker.emissive.setHex(0x000000); matSpeaker.emissiveIntensity = 0.0; }
+      if (schema) { matCameraBody.color.setHex(0xff9f2e); matCameraBody.emissive.setHex(0xff7b00); matCameraBody.emissiveIntensity = 0.95; }
+      else { matCameraBody.color.setHex(0x1c1f26); matCameraBody.emissive.setHex(0x000000); matCameraBody.emissiveIntensity = 0.0; }
+      if (schema) { matEntrancePortal.color.setHex(0xc084fc); matEntrancePortal.emissive.setHex(0xa855f7); matEntrancePortal.emissiveIntensity = 0.86; matEntrancePortal.opacity = 0.74; portalVeil1.visible = true; portalVeil2.visible = true; }
+      else { matEntrancePortal.color.setHex(0x241b30); matEntrancePortal.emissive.setHex(0x3a1c5c); matEntrancePortal.emissiveIntensity = 0.22; matEntrancePortal.opacity = 0.52; portalVeil1.visible = false; portalVeil2.visible = false; }
+      if (schema) { matCubicle.color.setHex(0xb2b9c6); matCubicleDoor.color.setHex(0x9098a8); }
+      else { matCubicle.color.setHex(0x808590); matCubicleDoor.color.setHex(0x696e79); }
+    }
+
+    function setSchemaMode(flag) { AppState.schemaMode = flag; dom.btnSchema.classList.toggle('active', flag); dom.schemaLegend.classList.toggle('hidden', !flag); applyMaterialStyling(); }
+    function setAudioEnabled(flag) {
+      AppState.audioEnabled = flag; audioEngine.setEnabled(flag);
+      dom.iconAudioOff.classList.toggle('hidden', flag); dom.iconAudioOn.classList.toggle('hidden', !flag);
+      dom.labelAudio.textContent = flag ? 'Audio ON' : 'Audio OFF'; dom.btnAudio.classList.toggle('border-emerald-400/50', flag);
+      if (flag) { dom.audioToast.style.opacity = '0'; setTimeout(() => dom.audioToast.classList.add('hidden'), 420); }
+    }
+
+    function setNavigationMode(newMode) {
+      AppState.mode = newMode; AppState.lookTween = null;
+      dom.btnModeRoom.classList.toggle('active', newMode === 'room');
+      dom.btnModeCubicle.classList.toggle('active', newMode === 'cubicle');
+      dom.btnModeOrbit.classList.toggle('active', newMode === 'orbit');
+      const isFP = (newMode === 'room' || newMode === 'cubicle');
+      orbitControls.enabled = (newMode === 'orbit') && !renderer.xr.isPresenting;
+      dom.fpHint.classList.toggle('hidden', !isFP); dom.orbitHint.classList.toggle('hidden', newMode !== 'orbit');
+      dom.joystickWrapper.classList.toggle('hidden', !isFP || renderer.xr.isPresenting);
+      dom.cubicleQuicklook.classList.toggle('hidden', newMode !== 'cubicle');
+
+      if (newMode === 'room') {
+        camera.fov = 58; camera.updateProjectionMatrix(); xrOrigin.position.set(2.58, 0, 2.58);
+        AppState.fpYaw = Math.PI * 0.25; AppState.fpPitch = -0.10; setDoorClosed(false);
+      } else if (newMode === 'cubicle') {
+        camera.fov = 66; camera.updateProjectionMatrix(); xrOrigin.position.set(0.0, 0, 0.0);
+        AppState.fpYaw = Math.PI * 0.25; AppState.fpPitch = 0.56; setDoorClosed(true);
+      } else if (newMode === 'orbit') {
+        camera.fov = 48; camera.updateProjectionMatrix(); xrOrigin.position.set(0, 0, 0); // camera moves via orbitControls
+        orbitControls.target.set(0, 2.55, 0); orbitControls.update();
+      }
+    }
+
+    function startLookTween(targetYaw, targetPitch) {
+      let delta = targetYaw - AppState.fpYaw;
+      while (delta > Math.PI) delta -= Math.PI * 2; while (delta < -Math.PI) delta += Math.PI * 2;
+      AppState.lookTween = { targetYaw: AppState.fpYaw + delta, targetPitch: Math.max(-1.535, Math.min(1.553, targetPitch)) };
+    }
+
+    // Listener UI
+    dom.btnModeRoom.addEventListener('click', () => setNavigationMode('room'));
+    dom.btnModeCubicle.addEventListener('click', () => setNavigationMode('cubicle'));
+    dom.btnModeOrbit.addEventListener('click', () => setNavigationMode('orbit'));
+    dom.btnAudio.addEventListener('click', () => setAudioEnabled(!AppState.audioEnabled));
+    dom.btnToastAudio.addEventListener('click', () => setAudioEnabled(true));
+    dom.btnDoor.addEventListener('click', () => setDoorClosed(!AppState.doorClosed));
+    dom.btnSchema.addEventListener('click', () => setSchemaMode(!AppState.schemaMode));
+    dom.btnConcept.addEventListener('click', () => { dom.conceptModal.classList.remove('hidden'); dom.conceptModal.classList.add('flex'); });
+    dom.btnCloseConcept.addEventListener('click', () => { dom.conceptModal.classList.add('hidden'); dom.conceptModal.classList.remove('flex'); });
+    dom.conceptModal.addEventListener('click', (e) => { if (e.target === dom.conceptModal) { dom.conceptModal.classList.add('hidden'); dom.conceptModal.classList.remove('flex'); } });
+
+    dom.btnLookSky.addEventListener('click', () => startLookTween(AppState.fpYaw, 1.545));
+    dom.btnLookCams.addEventListener('click', () => {
+      const cam = cctvHeads[AppState.camCycleIndex % cctvHeads.length]; AppState.camCycleIndex = (AppState.camCycleIndex + 1) % cctvHeads.length;
+      const dx = cam.pos.x - camera.position.x; const dy = cam.pos.y - camera.position.y; const dz = cam.pos.z - camera.position.z;
+      const horiz = Math.sqrt(dx * dx + dz * dz); const yaw = Math.atan2(-dx, -dz); const pitch = Math.atan2(dy, Math.max(0.05, horiz));
+      startLookTween(yaw, pitch); dom.labelLookCams.textContent = `Cam ${((AppState.camCycleIndex + 3) % 4) + 1}/4 ●`;
+    });
+    dom.btnLookDoor.addEventListener('click', () => {
+      const dx = 0.76 - camera.position.x; const dz = 0.76 - camera.position.z; const yaw = Math.atan2(-dx, -dz); startLookTween(yaw, -0.05);
+    });
+
+    // Pointer look
+    let lookPointerId = null; let lastLookX = 0; let lastLookY = 0;
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (AppState.mode === 'orbit' || renderer.xr.isPresenting) return; if (lookPointerId !== null) return;
+      lookPointerId = e.pointerId; lastLookX = e.clientX; lastLookY = e.clientY; AppState.lookTween = null; container.classList.add('dragging');
+      try { renderer.domElement.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== lookPointerId || AppState.mode === 'orbit' || renderer.xr.isPresenting) return;
+      const dx = e.clientX - lastLookX; const dy = e.clientY - lastLookY; lastLookX = e.clientX; lastLookY = e.clientY;
+      const sensitivity = e.pointerType === 'touch' ? 0.0052 : 0.0042;
+      AppState.fpYaw -= dx * sensitivity; AppState.fpPitch = Math.max(-1.535, Math.min(1.553, AppState.fpPitch - dy * sensitivity));
+    });
+    function releaseLookPointer(e) { if (e.pointerId !== lookPointerId) return; lookPointerId = null; container.classList.remove('dragging'); }
+    renderer.domElement.addEventListener('pointerup', releaseLookPointer); renderer.domElement.addEventListener('pointercancel', releaseLookPointer);
+
+    // Joystick
+    let joyPointerId = null; const JOY_MAX_R = 34;
+    function updateJoystickFromEvent(e) {
+      const rect = dom.joystickZone.getBoundingClientRect(); const cx = rect.left + rect.width / 2; const cy = rect.top + rect.height / 2;
+      let dx = e.clientX - cx; let dy = e.clientY - cy; const dist = Math.hypot(dx, dy);
+      if (dist > JOY_MAX_R) { dx = (dx / dist) * JOY_MAX_R; dy = (dy / dist) * JOY_MAX_R; }
+      dom.joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`; AppState.joyVec.x = dx / JOY_MAX_R; AppState.joyVec.y = -dy / JOY_MAX_R;
+    }
+    dom.joystickZone.addEventListener('pointerdown', (e) => { e.stopPropagation(); joyPointerId = e.pointerId; try { dom.joystickZone.setPointerCapture(e.pointerId); } catch (_) {} updateJoystickFromEvent(e); });
+    dom.joystickZone.addEventListener('pointermove', (e) => { if (e.pointerId !== joyPointerId) return; e.stopPropagation(); updateJoystickFromEvent(e); });
+    function resetJoystick(e) { if (e.pointerId !== joyPointerId) return; joyPointerId = null; AppState.joyVec.x = 0; AppState.joyVec.y = 0; dom.joystickKnob.style.transform = 'translate(0px, 0px)'; }
+    dom.joystickZone.addEventListener('pointerup', resetJoystick); dom.joystickZone.addEventListener('pointercancel', resetJoystick);
+
+    // Tastiera
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && !dom.conceptModal.classList.contains('hidden')) { dom.conceptModal.classList.add('hidden'); dom.conceptModal.classList.remove('flex'); return; }
+      if (renderer.xr.isPresenting) return;
+      if (e.code === 'KeyE') { setDoorClosed(!AppState.doorClosed); return; }
+      if (e.code === 'KeyW' || e.code === 'ArrowUp') AppState.keys.forward = true;
+      if (e.code === 'KeyS' || e.code === 'ArrowDown') AppState.keys.backward = true;
+      if (e.code === 'KeyA' || e.code === 'ArrowLeft') AppState.keys.left = true;
+      if (e.code === 'KeyD' || e.code === 'ArrowRight') AppState.keys.right = true;
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'KeyW' || e.code === 'ArrowUp') AppState.keys.forward = false;
+      if (e.code === 'KeyS' || e.code === 'ArrowDown') AppState.keys.backward = false;
+      if (e.code === 'KeyA' || e.code === 'ArrowLeft') AppState.keys.left = false;
+      if (e.code === 'KeyD' || e.code === 'ArrowRight') AppState.keys.right = false;
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile || isLowEnd ? 1.5 : 2));
+    });
+
+    // --------------------------------------------------------------------------
+    // 11. COLLISIONI (applicate a xrOrigin)
+    // --------------------------------------------------------------------------
+    const PLAYER_RADIUS = 0.21;
+    const cubicleStaticAABBs = [
+      { minX: -CUB_HALF, maxX: -CUB_HALF + CUB_THICK, minZ: -CUB_HALF, maxZ: CUB_HALF },
+      { minX: -CUB_HALF, maxX: CUB_HALF, minZ: -CUB_HALF, maxZ: -CUB_HALF + CUB_THICK },
+      { minX: CUB_HALF - CUB_THICK, maxX: CUB_HALF, minZ: -CUB_HALF, maxZ: doorStart },
+      { minX: -CUB_HALF, maxX: doorStart, minZ: CUB_HALF - CUB_THICK, maxZ: CUB_HALF }
+    ];
+    const cubicleDoorAABBs = [
+      { minX: CUB_HALF - CUB_THICK, maxX: CUB_HALF, minZ: doorStart, maxZ: CUB_HALF },
+      { minX: doorStart, maxX: CUB_HALF, minZ: CUB_HALF - CUB_THICK, maxZ: CUB_HALF }
+    ];
+
+    function pushCircleOutOfAABB(pos, box, r) {
+      const closestX = Math.max(box.minX, Math.min(pos.x, box.maxX)); const closestZ = Math.max(box.minZ, Math.min(pos.z, box.maxZ));
+      const dx = pos.x - closestX; const dz = pos.z - closestZ; const distSq = dx * dx + dz * dz;
+      if (distSq < r * r) {
+        if (distSq > 1e-8) { const dist = Math.sqrt(distSq); const overlap = r - dist; pos.x += (dx / dist) * overlap; pos.z += (dz / dist) * overlap; }
+        else {
+          const penLeft = Math.abs(pos.x - box.minX); const penRight = Math.abs(box.maxX - pos.x); const penTop = Math.abs(pos.z - box.minZ); const penBottom = Math.abs(box.maxZ - pos.z);
+          const m = Math.min(penLeft, penRight, penTop, penBottom);
+          if (m === penLeft) pos.x = box.minX - r; else if (m === penRight) pos.x = box.maxX + r; else if (m === penTop) pos.z = box.minZ - r; else pos.z = box.maxZ + r;
+        }
+      }
+    }
+
+    function resolveCollisions(pos) {
+      const limit = ROOM_HALF - PLAYER_RADIUS - 0.06;
+      pos.x = Math.max(-limit, Math.min(limit, pos.x)); pos.z = Math.max(-limit, Math.min(limit, pos.z));
+      const doorsBlocking = AppState.doorClosed || AppState.doorAnim > 0.35;
+      for (let pass = 0; pass < 2; pass++) {
+        for (let i = 0; i < cubicleStaticAABBs.length; i++) pushCircleOutOfAABB(pos, cubicleStaticAABBs[i], PLAYER_RADIUS);
+        if (doorsBlocking) for (let i = 0; i < cubicleDoorAABBs.length; i++) pushCircleOutOfAABB(pos, cubicleDoorAABBs[i], PLAYER_RADIUS);
+      }
+    }
+
+    // --------------------------------------------------------------------------
+    // 12. FIRST-PERSON UPDATE (desktop/mobile)
+    // --------------------------------------------------------------------------
+    const fpForward = new THREE.Vector3(); const fpRight = new THREE.Vector3(); const fpMove = new THREE.Vector3();
+
+    function updateFirstPerson(dt) {
+      if (renderer.xr.isPresenting) return;
+
+      if (AppState.lookTween) {
+        const k = Math.min(1, dt * 8.0);
+        AppState.fpYaw += (AppState.lookTween.targetYaw - AppState.fpYaw) * k;
+        AppState.fpPitch += (AppState.lookTween.targetPitch - AppState.fpPitch) * k;
+        if (Math.abs(AppState.lookTween.targetYaw - AppState.fpYaw) < 0.004 && Math.abs(AppState.lookTween.targetPitch - AppState.fpPitch) < 0.004) {
+          AppState.fpYaw = AppState.lookTween.targetYaw; AppState.fpPitch = AppState.lookTween.targetPitch; AppState.lookTween = null;
+        }
+      }
+
+      camera.rotation.order = 'YXZ'; camera.rotation.y = AppState.fpYaw; camera.rotation.x = AppState.fpPitch; camera.rotation.z = 0;
+
+      fpForward.set(-Math.sin(AppState.fpYaw), 0, -Math.cos(AppState.fpYaw)).normalize();
+      fpRight.set(Math.cos(AppState.fpYaw), 0, -Math.sin(AppState.fpYaw)).normalize();
+      const moveFwd = (AppState.keys.forward ? 1 : 0) - (AppState.keys.backward ? 1 : 0) + AppState.joyVec.y;
+      const moveSide = (AppState.keys.right ? 1 : 0) - (AppState.keys.left ? 1 : 0) + AppState.joyVec.x;
+      fpMove.set(0, 0, 0); fpMove.addScaledVector(fpForward, moveFwd); fpMove.addScaledVector(fpRight, moveSide);
+
+      const mag = fpMove.length();
+      if (mag > 0.02) {
+        if (mag > 1) fpMove.divideScalar(mag);
+        const speed = isVisitorInsideCubicle() ? 1.55 : 2.35; fpMove.multiplyScalar(speed * dt);
+        const nextPos = xrOrigin.position.clone().add(fpMove); resolveCollisions(nextPos);
+        xrOrigin.position.x = nextPos.x; xrOrigin.position.z = nextPos.z;
+      }
+      xrOrigin.position.y = 0;
+      camera.position.y = EYE_HEIGHT; // camera locale, relativa a xrOrigin
+
+      const inside = isVisitorInsideCubicle();
+      dom.cubicleQuicklook.classList.toggle('hidden', !inside && AppState.mode !== 'cubicle');
+    }
+
+    // --------------------------------------------------------------------------
+    // 13. SMART CUTAWAY
+    // --------------------------------------------------------------------------
+    const tmpVec = new THREE.Vector3();
+    function updateSmartCutaway() {
+      if (renderer.xr.isPresenting) {
+        for (const wall of Object.values(wallAssemblies)) { wall.group.visible = true; wall.shellMats.forEach((m) => { m.opacity = 1.0; m.depthWrite = true; }); }
+        Object.values(wallScreenMaterials).forEach((m) => { m.opacity = 1.0; m.depthWrite = true; m.side = THREE.FrontSide; });
+        matCubicle.opacity = 1.0; matCubicle.depthWrite = true; matCubicleDoor.opacity = 1.0; matCubicleDoor.depthWrite = true;
+        return;
+      }
+
+      const camPos = camera.position; // world position (essendo figlia di xrOrigin, camera.position è locale ma xrOrigin è a 0,0,0 tranne in FP)
+      // In FP, xrOrigin.position è la posizione "giocatore", camera.position è (0, EYE, 0) locale.
+      // Per il cutaway usiamo la posizione world della camera:
+      const worldCamPos = new THREE.Vector3(); camera.getWorldPosition(worldCamPos);
+
+      const camInside = Math.abs(worldCamPos.x) < 2.94 && Math.abs(worldCamPos.z) < 2.94 && worldCamPos.y > 0.05 && worldCamPos.y < 5.92;
+
+      for (const [id, wall] of Object.entries(wallAssemblies)) {
+        const scrMat = wallScreenMaterials[id];
+        if (camInside) {
+          wall.group.visible = true; wall.shellMats.forEach((m) => { m.opacity = 1.0; m.depthWrite = true; });
+          scrMat.opacity = 1.0; scrMat.depthWrite = true; scrMat.side = THREE.FrontSide; continue;
+        }
+        tmpVec.copy(worldCamPos).sub(wall.center).normalize();
+        const dot = tmpVec.dot(wall.normal);
+        if (id === 'ceiling') {
+          wall.group.visible = true; const above = worldCamPos.y > 3.1;
+          wall.shellMats.forEach((m) => { m.opacity = above ? 0.0 : 1.0; m.depthWrite = !above; });
+          scrMat.opacity = above ? (AppState.schemaMode ? 0.34 : 0.22) : 1.0; scrMat.depthWrite = !above; scrMat.side = above ? THREE.DoubleSide : THREE.FrontSide;
+        } else {
+          const isFrontFacing = dot > 0.06;
+          wall.shellMats.forEach((m) => { m.opacity = isFrontFacing ? 0.0 : 1.0; m.depthWrite = !isFrontFacing; });
+          scrMat.opacity = isFrontFacing ? 0.0 : (AppState.schemaMode ? 0.72 : 1.0); scrMat.depthWrite = !isFrontFacing; wall.group.visible = !isFrontFacing;
+        }
+      }
+      const cubicleXray = AppState.schemaMode && !camInside;
+      matCubicle.opacity = cubicleXray ? 0.40 : 1.0; matCubicle.depthWrite = !cubicleXray;
+      matCubicleDoor.opacity = cubicleXray ? 0.48 : 1.0; matCubicleDoor.depthWrite = !cubicleXray;
+    }
+
+    // --------------------------------------------------------------------------
+    // 14. WEBXR / VR
+    // --------------------------------------------------------------------------
+    const controllerModelFactory = new XRControllerModelFactory();
+
+    function setupVRControllers() {
+      for (let i = 0; i < 2; i++) {
+        const controller = renderer.xr.getController(i); controller.userData.index = i;
+        const rayGeometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1)]);
+        const rayLine = new THREE.Line(rayGeometry, new THREE.LineBasicMaterial({ color: 0x56d6a7, transparent: true, opacity: 0.55 }));
+        rayLine.name = 'ray'; rayLine.scale.z = 2; controller.add(rayLine);
+        scene.add(controller); AppState.vrControllers.push(controller);
+
+        const grip = renderer.xr.getControllerGrip(i); grip.add(controllerModelFactory.createControllerModel(grip)); scene.add(grip); AppState.vrGrips.push(grip);
+
+        // Trigger: interazione porta + sblocco audio
+        controller.addEventListener('selectstart', () => {
+          if (!AppState.audioEnabled) setAudioEnabled(true);
+          setDoorClosed(!AppState.doorClosed);
+        });
+        controller.addEventListener('selectend', () => { /* opzionale: feedback */ });
+        controller.addEventListener('squeezestart', () => { /* grab non implementato */ });
+        controller.addEventListener('squeezeend', () => { /* grab non implementato */ });
+      }
+    }
+
+    /** Aggiorna input VR: thumbstick + pulsanti A/B/X/Y */
+    function updateVRInput() {
+      if (!renderer.xr.isPresenting) return;
+      const session = renderer.xr.getSession(); if (!session) return;
+
+      AppState.vrLocomotion.x = 0; AppState.vrLocomotion.y = 0;
+
+      for (const inputSource of session.inputSources) {
+        if (!inputSource.gamepad) continue;
+        const gp = inputSource.gamepad; const handedness = inputSource.handedness;
+
+        // Thumbstick: assi 2 (X) e 3 (Y) su Quest[reference:5]
+        if (gp.axes.length >= 4) {
+          const stickX = gp.axes[2]; const stickY = gp.axes[3];
+          const magnitude = Math.hypot(stickX, stickY);
+          if (magnitude > 0.2) { // dead zone
+            // Left stick per locomozione, right per snap turn (opzionale, qui solo left)
+            if (handedness === 'left') {
+              AppState.vrLocomotion.x = stickX;
+              AppState.vrLocomotion.y = -stickY; // push up = avanti
+            }
+          }
+        }
+
+        // Pulsanti A/X (4) e B/Y (5)[reference:6][reference:7]
+        const buttons = gp.buttons;
+        if (buttons.length > 5) {
+          const aX = buttons[4]; const bY = buttons[5];
+          const prev = AppState.vrButtonsPrev[handedness] || { aX: false, bY: false };
+
+          if (aX && aX.pressed && !prev.aX) {
+            // Toggle modalità
+            if (AppState.mode === 'room') setNavigationMode('cubicle'); else if (AppState.mode === 'cubicle') setNavigationMode('room');
+          }
+          if (bY && bY.pressed && !prev.bY) {
+            // Toggle guida VR
+            if (AppState.vrGuideSprite) AppState.vrGuideSprite.visible = !AppState.vrGuideSprite.visible;
+          }
+          AppState.vrButtonsPrev[handedness] = { aX: aX ? aX.pressed : false, bY: bY ? bY.pressed : false };
+        }
+      }
+    }
+
+    /** Locomozione VR: muove xrOrigin in base al thumbstick */
+    function updateVRLocomotion(dt) {
+      if (!renderer.xr.isPresenting) return;
+      const moveX = AppState.vrLocomotion.x; const moveZ = AppState.vrLocomotion.y;
+      if (Math.abs(moveX) < 0.05 && Math.abs(moveZ) < 0.05) return;
+
+      // Direzione basata sullo sguardo (head direction) proiettata sul piano orizzontale
+      const headDir = new THREE.Vector3(); camera.getWorldDirection(headDir); headDir.y = 0; headDir.normalize();
+      const rightDir = new THREE.Vector3().crossVectors(headDir, new THREE.Vector3(0, 1, 0)).normalize();
+
+      const moveVec = new THREE.Vector3();
+      moveVec.addScaledVector(headDir, -moveZ); // forward = -Z locale
+      moveVec.addScaledVector(rightDir, moveX);
+
+      if (moveVec.length() > 0.01) {
+        moveVec.normalize();
+        const speed = isVisitorInsideCubicle() ? 1.2 : 1.8; const step = speed * dt;
+        const nextPos = xrOrigin.position.clone().addScaledVector(moveVec, step);
+        resolveCollisions(nextPos);
+        xrOrigin.position.x = nextPos.x; xrOrigin.position.z = nextPos.z;
+      }
+    }
+
+    /** Crea il pannello guida 3D (Sprite) e lo aggancia alla camera */
+    function createVRGuideSprite() {
+      const tex = createVRGuideTexture();
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(0.9, 0.675, 1); // proporzioni 4:3
+      sprite.position.set(0, -0.35, -1.2); // davanti e sotto la vista
+      sprite.visible = true;
+      camera.add(sprite); // segue la camera, quindi visibile in VR
+      AppState.vrGuideSprite = sprite;
+    }
+
+    // Pulsante Entra in VR
+    dom.btnEnterVR.addEventListener('click', async () => {
+      if (!renderer.xr.isPresenting) {
+        try {
+          const session = await navigator.xr.requestSession('immersive-vr', {
+            requiredFeatures: ['local-floor'],
+            optionalFeatures: ['bounded-floor', 'hand-tracking']
+          });
+          renderer.xr.setSession(session);
+        } catch (err) {
+          console.warn('Impossibile avviare la sessione VR:', err);
+          alert('VR non supportata su questo dispositivo o browser. Assicurati di usare HTTPS e un visore compatibile (Meta Quest 2/3/3S).');
+        }
+      }
+    });
+
+    renderer.xr.addEventListener('sessionstart', () => {
+      AppState.xrSession = renderer.xr.getSession();
+      dom.tentMenu.classList.add('collapsed');
+      dom.joystickWrapper.classList.add('hidden');
+
+      if (AppState.vrControllers.length === 0) setupVRControllers();
+      if (!AppState.vrGuideSprite) createVRGuideSprite();
+      else AppState.vrGuideSprite.visible = true;
+
+      if (AppState.mode === 'orbit') setNavigationMode('room');
+      // Assicura che la camera sia a EYE_HEIGHT locale
+      camera.position.set(0, EYE_HEIGHT, 0); camera.rotation.set(0, 0, 0);
+    });
+
+    renderer.xr.addEventListener('sessionend', () => {
+      AppState.xrSession = null;
+      dom.tentMenu.classList.remove('collapsed');
+      dom.joystickWrapper.classList.remove('hidden');
+      if (AppState.vrGuideSprite) AppState.vrGuideSprite.visible = false;
+    });
+
+    // --------------------------------------------------------------------------
+    // 15. ANIMATION LOOP
+    // --------------------------------------------------------------------------
+    const cctvTarget = new THREE.Vector3();
+
+    function animate() {
+      const dt = Math.min(AppState.clock.getDelta(), 0.05); AppState.elapsed += dt; const t = AppState.elapsed;
+
+      updateScreenCanvas(AppState.doorClosed, t);
+
+      const targetDoor = AppState.doorClosed ? 1.0 : 0.0;
+      AppState.doorAnim += (targetDoor - AppState.doorAnim) * Math.min(1, dt * 10.0);
+      const openAngle = (1.0 - AppState.doorAnim) * (Math.PI * 0.63);
+      doorPivotX.rotation.y = openAngle; doorPivotZ.rotation.y = -openAngle;
+
+      if (AppState.doorClosed) {
+        roomScreenLight.color.setHex(0x4fc3f7); roomScreenLight.intensity = 6.2;
+        bounceLightA.color.setHex(0x4fc3f7); bounceLightA.intensity = 1.6;
+        bounceLightB.color.setHex(0x4fc3f7); bounceLightB.intensity = 1.6;
+        cubicleShaftLight.color.setHex(0x6ad0ff); cubicleShaftLight.intensity = 7.4;
+        cubicleInteriorLight.intensity = 1.35; neonPointLight.intensity = 1.8;
+        matNeonGlow.opacity = 0.56; neonTextMat.opacity = 0.85;
+      } else {
+        const f = glitchFlicker;
+        roomScreenLight.color.setHex(0xf2f4fa); roomScreenLight.intensity = 5.4 + f * 5.2;
+        bounceLightA.color.setHex(0xeef0f8); bounceLightA.intensity = 1.4 + f * 2.4;
+        bounceLightB.color.setHex(0xeef0f8); bounceLightB.intensity = 1.2 + (1.8 - f) * 1.6;
+        cubicleShaftLight.color.setHex(0xe8edf5); cubicleShaftLight.intensity = 2.6 + f * 3.0;
+        cubicleInteriorLight.intensity = 0.60;
+        const pulse = 0.88 + Math.sin(t * 4.2) * 0.12; const zap = Math.random() < 0.03 ? 0.55 : 1.0;
+        neonPointLight.intensity = 4.6 * pulse * zap; matNeonGlow.opacity = 0.78 * pulse * zap; neonTextMat.opacity = 0.96 * pulse * zap;
+      }
+
+      const ledOn = Math.sin(t * (AppState.doorClosed ? 5.6 : 3.2)) > -0.25; matCameraLED.color.setHex(ledOn ? 0xff1928 : 0x3b060a);
+
+      const userNearOrInsideCubicle = AppState.mode !== 'orbit' && Math.abs(xrOrigin.position.x) < 1.35 && Math.abs(xrOrigin.position.z) < 1.35;
+      if (userNearOrInsideCubicle) {
+        cctvTarget.set(Math.max(-0.52, Math.min(0.52, xrOrigin.position.x)), Math.max(1.0, Math.min(2.0, EYE_HEIGHT)), Math.max(-0.52, Math.min(0.52, xrOrigin.position.z)));
+      } else {
+        cctvTarget.set(Math.sin(t * 0.65) * 0.24, 1.50, Math.cos(t * 0.50) * 0.24);
+      }
+      cctvHeads.forEach((c) => c.head.lookAt(cctvTarget));
+
+      if (AppState.mode === 'orbit' && !renderer.xr.isPresenting) orbitControls.update();
+      else if (!renderer.xr.isPresenting) updateFirstPerson(dt);
+
+      if (renderer.xr.isPresenting) { updateVRInput(); updateVRLocomotion(dt); }
+
+      updateSmartCutaway();
+      renderer.render(scene, camera);
+    }
+
+    renderer.setAnimationLoop(animate);
+
+    // Init
+    window.addEventListener('load', () => {
+      setNavigationMode('room'); applyMaterialStyling(); updateScreenCanvas(false, 0);
+      document.body.appendChild(VRButton.createButton(renderer));
+      const defaultVRBtn = document.querySelector('button[style*="position: absolute"]'); if (defaultVRBtn) defaultVRBtn.style.display = 'none';
+    });
+
+  </script>
+</body>
+</html>
